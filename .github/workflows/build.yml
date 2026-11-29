@@ -1,0 +1,84 @@
+name: Build 真灵动岛
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.scheme }}
+    # macOS runner：Xcode 自带的 clang 能正确产出 arm64e 的 cpusubtype。
+    # Linux runner 上 ld64.lld 会把 arm64e 写成 arm64，导致设置页报
+    # "have 'arm64', need 'arm64e'"。public 仓库用 macOS runner 不额外计费。
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scheme: [ rootless, rootful ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          brew install ldid xz || true
+          ldid -h >/dev/null 2>&1 || true
+
+      - name: Cache Theos
+        id: cache-theos
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/theos
+          key: theos-macos-16.5-v1
+
+      - name: Install Theos
+        if: steps.cache-theos.outputs.cache-hit != 'true'
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/sdks-src"
+          cd "$HOME/sdks-src"
+          git sparse-checkout set iPhoneOS16.5.sdk
+          mkdir -p "$HOME/theos/sdks"
+          cp -R *.sdk "$HOME/theos/sdks/" || true
+
+      - name: Setup env
+        run: |
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+
+      - name: Build (${{ matrix.scheme }})
+        run: |
+          if [ "${{ matrix.scheme }}" = "rootful" ]; then
+            make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=
+          else
+            make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          fi
+
+      - name: Verify arm64e slices
+        run: |
+          python3 tools/check_arch.py .theos/obj
+
+      - name: Package info
+        run: |
+          for deb in packages/*.deb; do
+            echo "== $deb"
+            cat .theos/_/DEBIAN/control 2>/dev/null || true
+            ls -l "$deb"
+          done
+
+      - name: Collect packages
+        run: |
+          mkdir -p out
+          cp packages/*.deb out/ 2>/dev/null || true
+          ls -l out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhen-lingdongdao-${{ matrix.scheme }}
+          path: out/*.deb
+          if-no-files-found: error

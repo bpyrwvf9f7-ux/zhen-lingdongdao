@@ -1,0 +1,9 @@
+Package: com.zhenlingdongdao.tweak
+Name: 真灵动岛
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: 拦截指定 App 的通知，在系统灵动岛区域展示（iOS 16+，需 Dopamine / 无根越狱）
+Maintainer: zhen
+Author: zhen
+Section: Tweaks
+Depends: mobilesubstrate, preferenceloader, firmware (>= 16.0)
