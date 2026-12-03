@@ -1,0 +1,189 @@
+//
+//  ZLRootListController.m
+//  真灵动岛 - 设置面板
+//
+
+#import <Preferences/PSListController.h>
+#import <Preferences/PSSpecifier.h>
+#import <notify.h>
+#import <objc/runtime.h>
+
+#define ZL_DOMAIN_STR @"com.zhenlingdongdao.prefs"
+
+@interface ZLRootListController : PSListController
+@end
+
+@implementation ZLRootListController
+
+// 统一构造 PSListItemsController 用的选择项。
+// 注意：values 必须是 NSString，用 NSNumber 在部分 iOS 版本上点进列表会崩。
+- (PSSpecifier *)listSpecifierWithName:(NSString *)name
+                                   key:(NSString *)key
+                                values:(NSArray *)values
+                                titles:(NSArray *)titles
+{
+    PSSpecifier *s = [PSSpecifier preferenceSpecifierNamed:name
+                                                   target:self
+                                                      set:@selector(setPreferenceValue:specifier:)
+                                                      get:@selector(readPreferenceValue:)
+                                                   detail:objc_getClass("ZLSelectController")
+                                                     cell:PSLinkListCell
+                                                     edit:nil];
+    if (!s) return nil;
+    [s setProperty:ZL_DOMAIN_STR forKey:@"defaults"];
+    [s setProperty:key forKey:@"key"];
+    [s setProperty:[values firstObject] forKey:@"default"];
+    [s setProperty:values forKey:@"values"];
+    [s setProperty:titles forKey:@"titles"];
+    return s;
+}
+
+- (PSSpecifier *)switchSpecifierWithName:(NSString *)name key:(NSString *)key def:(BOOL)def
+{
+    PSSpecifier *s = [PSSpecifier preferenceSpecifierNamed:name
+                                                    target:self
+                                                       set:@selector(setPreferenceValue:specifier:)
+                                                       get:@selector(readPreferenceValue:)
+                                                    detail:nil
+                                                      cell:PSSwitchCell
+                                                      edit:nil];
+    [s setProperty:ZL_DOMAIN_STR forKey:@"defaults"];
+    [s setProperty:key forKey:@"key"];
+    [s setProperty:@(def) forKey:@"default"];
+    return s;
+}
+
+- (NSArray *)specifiers
+{
+    if (_specifiers) return _specifiers;
+
+    NSMutableArray *specs = [NSMutableArray array];
+
+    PSSpecifier *g1 = [PSSpecifier groupSpecifierWithName:@"灵动通知设置"];
+    [g1 setProperty:@"开启后，被选中的应用通知会直接以灵动岛形式弹出。" forKey:@"footerText"];
+    [specs addObject:g1];
+    [specs addObject:[self switchSpecifierWithName:@"开启灵动通知" key:@"enabled" def:YES]];
+
+    PSSpecifier *g4 = [PSSpecifier groupSpecifierWithName:@"灵动岛通知其他设置"];
+    [g4 setProperty:@"如果想要更好的支持，下拉等操作建议开启横屏禁用灵动岛。" forKey:@"footerText"];
+    [specs addObject:g4];
+
+    [specs addObject:[self switchSpecifierWithName:@"横屏禁灵动岛" key:@"disableLandscape" def:YES]];
+    [specs addObject:[self switchSpecifierWithName:@"滚动结束隐藏" key:@"hideAfterScroll" def:YES]];
+    [specs addObject:[self switchSpecifierWithName:@"退后台震动" key:@"backgroundVibrate" def:NO]];
+    [specs addObject:[self switchSpecifierWithName:@"保留系统横幅" key:@"keepBanner" def:NO]];
+
+    PSSpecifier *stay = [PSSpecifier preferenceSpecifierNamed:@"通知停留时长"
+                                                       target:self
+                                                          set:@selector(setPreferenceValue:specifier:)
+                                                          get:@selector(readPreferenceValue:)
+                                                       detail:nil
+                                                         cell:PSSliderCell
+                                                         edit:nil];
+    [stay setProperty:ZL_DOMAIN_STR forKey:@"defaults"];
+    [stay setProperty:@"stayDuration" forKey:@"key"];
+    [stay setProperty:@6.0 forKey:@"default"];
+    [stay setProperty:@1.0 forKey:@"min"];
+    [stay setProperty:@15.0 forKey:@"max"];
+    [stay setProperty:@YES forKey:@"showValue"];
+    [specs addObject:stay];
+
+    PSSpecifier *gStack = [PSSpecifier groupSpecifierWithName:@"通知堆叠与翻页"];
+    [gStack setProperty:@"多条通知同时到达时，会在岛内堆叠并可翻页查看；左右滑动切换上一条 / 下一条。"
+               forKey:@"footerText"];
+    [specs addObject:gStack];
+
+    [specs addObject:[self switchSpecifierWithName:@"通知堆叠" key:@"stackEnabled" def:YES]];
+
+    PSSpecifier *pageModeSpec = [self listSpecifierWithName:@"翻页方式"
+                                                       key:@"pageMode"
+                                                    values:@[@"0", @"1"]
+                                                    titles:@[@"自动轮播", @"手动左右滑"]];
+    if (pageModeSpec) [specs addObject:pageModeSpec];
+
+    [specs addObject:[self switchSpecifierWithName:@"显示条数计数" key:@"showCounter" def:YES]];
+
+    PSSpecifier *stackMaxSpec = [PSSpecifier preferenceSpecifierNamed:@"堆叠上限"
+                                                               target:self
+                                                                  set:@selector(setPreferenceValue:specifier:)
+                                                                  get:@selector(readPreferenceValue:)
+                                                               detail:nil
+                                                                 cell:PSSliderCell
+                                                                 edit:nil];
+    [stackMaxSpec setProperty:ZL_DOMAIN_STR forKey:@"defaults"];
+    [stackMaxSpec setProperty:@"stackMax" forKey:@"key"];
+    [stackMaxSpec setProperty:@5.0 forKey:@"default"];
+    [stackMaxSpec setProperty:@1.0 forKey:@"min"];
+    [stackMaxSpec setProperty:@10.0 forKey:@"max"];
+    [stackMaxSpec setProperty:@YES forKey:@"showValue"];
+    [specs addObject:stackMaxSpec];
+
+    PSSpecifier *g5 = [PSSpecifier groupSpecifierWithName:@"拦截哪些应用"];
+    [g5 setProperty:@"只有勾选的应用，通知才会以上岛形式弹出。先点下面的「选择应用程序」勾上微信。" forKey:@"footerText"];
+    [specs addObject:g5];
+
+    Class pickerCls = objc_getClass("ZLAppPickerController");
+    if (pickerCls) {
+        PSSpecifier *apps = [PSSpecifier preferenceSpecifierNamed:@"选择应用程序"
+                                                           target:self
+                                                              set:nil
+                                                              get:nil
+                                                           detail:pickerCls
+                                                             cell:PSLinkCell
+                                                             edit:nil];
+        [specs addObject:apps];
+    } else {
+        PSSpecifier *warn = [PSSpecifier preferenceSpecifierNamed:@"（应用选择页未加载）"
+                                                           target:nil
+                                                              set:nil
+                                                              get:nil
+                                                           detail:nil
+                                                             cell:PSStaticTextCell
+                                                             edit:nil];
+        [specs addObject:warn];
+    }
+
+    PSSpecifier *g6 = [PSSpecifier groupSpecifierWithName:@"调试"];
+    [g6 setProperty:@"点下面按钮会在灵动岛区域弹一条测试内容，用来确认显示链路是否正常。" forKey:@"footerText"];
+    [specs addObject:g6];
+
+    PSSpecifier *test = [PSSpecifier preferenceSpecifierNamed:@"发送测试通知"
+                                                       target:self
+                                                          set:nil
+                                                          get:nil
+                                                       detail:nil
+                                                         cell:PSButtonCell
+                                                         edit:nil];
+    [test setButtonAction:@selector(sendTest)];
+    [specs addObject:test];
+
+    PSSpecifier *gNative = [PSSpecifier groupSpecifierWithName:@"系统原生灵动岛（实验）"];
+    [gNative setProperty:@"开启后通知交给系统岛的 element 机制渲染，尺寸、圆角、展开动画、状态栏让位全部由系统完成。系统接口是私有的，若开启后跳安全模式，请重新进入安全模式把此开关关掉。"
+                forKey:@"footerText"];
+    [specs addObject:gNative];
+
+    PSSpecifier *nativeSwitch = [self switchSpecifierWithName:@"启用原生岛注入" key:@"nativeEnabled" def:NO];
+    [specs addObject:nativeSwitch];
+
+    _specifiers = specs;
+    return _specifiers;
+}
+
+- (void)sendTest
+{
+    notify_post("com.zhenlingdongdao.test");
+    // 同时热重载一次设置，避免刚改的开关还没被 tweak 读到
+    notify_post("com.zhenlingdongdao.reload");
+}
+
+- (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier
+{
+    @try {
+        [super setPreferenceValue:value specifier:specifier];
+    } @catch (NSException *e) {
+        NSLog(@"[zhen] setPreferenceValue exception: %@", e.reason);
+    }
+    notify_post("com.zhenlingdongdao.reload");
+}
+
+@end
